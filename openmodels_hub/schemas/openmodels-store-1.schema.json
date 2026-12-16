@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openmodels-dev.github.io/openmodels-hub/schemas/openmodels-store-1.schema.json",
+  "title": "openmodels store catalog, version 1",
+  "description": "The openmodels-store.json file at the root of a model store. Fields not defined here are allowed and ignored by readers, so other catalogs (the Hub's device sync manifest) can extend this one.",
+  "type": "object",
+  "required": ["schema", "name", "models"],
+  "properties": {
+    "schema": {
+      "description": "Format and major version. Readers refuse a major version they don't know.",
+      "const": "openmodels-store/1"
+    },
+    "name": {
+      "description": "Short name of the store, used on the command line.",
+      "$ref": "#/$defs/name"
+    },
+    "owner": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "url": {"$ref": "#/$defs/https_url"},
+        "email": {"type": "string", "minLength": 3}
+      }
+    },
+    "description": {"type": "string"},
+    "homepage": {"$ref": "#/$defs/https_url"},
+    "keys": {
+      "description": "The store's public signing keys. Their fields are defined with store trust; until then the list is empty.",
+      "type": "array",
+      "items": {"type": "object"}
+    },
+    "models": {
+      "description": "The models in the store. Names are unique within a store.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/model"}
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$"
+    },
+    "https_url": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$"
+    },
+    "file_url": {
+      "description": "Where the model file is: a path relative to the catalog (no leading '/', no '..' segments, no query) or an absolute https URL.",
+      "type": "string",
+      "pattern": "^(https://[^\\s]+|(?![A-Za-z][A-Za-z0-9+.-]*:)(?!/)(?!(?:.*/)?\\.\\.(?:/|$))[^\\s\\\\?#]+)$"
+    },
+    "model": {
+      "type": "object",
+      "required": ["name", "versions"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "description": {"type": "string"},
+        "license": {
+          "description": "An SPDX license expression, such as CC-BY-4.0 or LicenseRef-acme.",
+          "type": "string",
+          "minLength": 1
+        },
+        "keywords": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "tags": {
+          "description": "Named pointers to versions of this model. 'latest' is what a pull without a version gets.",
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/name"},
+          "additionalProperties": {"$ref": "#/$defs/version"}
+        },
+        "versions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/model_version"}
+        }
+      }
+    },
+    "model_version": {
+      "type": "object",
+      "required": ["version", "url", "format", "size", "fingerprint", "signature"],
+      "properties": {
+        "version": {"$ref": "#/$defs/version"},
+        "url": {"$ref": "#/$defs/file_url"},
+        "format": {
+          "description": "The file's encoding. Pickle is not allowed in a store: loading it runs code.",
+          "enum": ["json", "yaml", "msgpack"]
+        },
+        "format_version": {
+          "description": "openmodels wire format version of the file (metadata.openmodels_format_version).",
+          "type": "number"
+        },
+        "size": {
+          "description": "File size in bytes. Clients stop a download that goes past it.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "fingerprint": {
+          "description": "The openmodels fingerprint of the file's content. A downloaded file must match it.",
+          "type": "object",
+          "required": ["algorithm", "value"],
+          "properties": {
+            "algorithm": {"const": "sha256"},
+            "value": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "signature": {
+          "$ref": "#/$defs/contract"
+        },
+        "verification": {
+          "description": "Summary of the file's self-verification block, from openmodels.inspect().",
+          "type": "object",
+          "required": ["rows", "methods"],
+          "properties": {
+            "rows": {"type": "integer", "minimum": 1},
+            "methods": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "rtol": {"type": "number", "minimum": 0},
+            "atol": {"type": "number", "minimum": 0}
+          }
+        },
+        "packages": {
+          "description": "Versions of the estimator packages the model was saved with (metadata.packages).",
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
+        "runtimes": {
+          "description": "Named runtimes where the file's verification passed.",
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "uniqueItems": true
+        },
+        "published": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "attestations": {
+          "description": "Cryptographic signatures over the fingerprint. Their fields are defined with store trust.",
+          "type": "array",
+          "items": {"type": "object"}
+        }
+      }
+    },
+    "contract": {
+      "description": "The model's input contract, from openmodels.signature(), without the per-feature names.",
+      "type": "object",
+      "required": ["fitted"],
+      "properties": {
+        "fitted": {"type": "boolean"},
+        "inputs": {
+          "type": "object",
+          "properties": {
+            "n_features": {"type": "integer", "minimum": 0},
+            "axis": {
+              "description": "First and last feature name of a numeric axis (a spectrum), as numbers.",
+              "type": "object",
+              "required": ["first", "last"],
+              "properties": {
+                "first": {"type": "number"},
+                "last": {"type": "number"}
+              }
+            },
+            "dtype": {"type": "string"},
+            "dtypes": {"type": "object", "additionalProperties": {"type": "string"}}
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "properties": {
+            "task": {"type": "string"},
+            "classes": {"type": "array"},
+            "methods": {"type": "array", "items": {"type": "string"}},
+            "conditional_methods": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    }
+  }
+}

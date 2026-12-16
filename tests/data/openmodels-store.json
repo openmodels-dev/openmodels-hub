@@ -1,0 +1,50 @@
+{
+  "schema": "openmodels-store/1",
+  "name": "acme-spectra",
+  "owner": {"name": "ACME Labs", "url": "https://github.com/acme"},
+  "description": "NIR calibrations for soil",
+  "keys": [],
+  "models": [
+    {
+      "name": "soil-oc",
+      "description": "Soil organic carbon from NIR, 4000-1000 cm-1",
+      "license": "CC-BY-4.0",
+      "keywords": ["nir", "soil"],
+      "tags": {"latest": "1.2.0"},
+      "versions": [
+        {
+          "version": "1.2.0",
+          "url": "models/soil-oc/1.2.0/model.json",
+          "format": "json",
+          "format_version": 4.2,
+          "size": 712345,
+          "fingerprint": {
+            "algorithm": "sha256",
+            "value": "88db831426f25d2e5e0a7e3b0f6c3b8a1c7f0d9e4b2a6c8d0e1f2a3b4c5d6e7f"
+          },
+          "signature": {
+            "fitted": true,
+            "inputs": {"n_features": 1000, "axis": {"first": 4000, "last": 1003}},
+            "outputs": {"task": "regression", "methods": ["predict", "transform"]}
+          },
+          "verification": {"rows": 5, "methods": ["predict"], "rtol": 1e-7},
+          "packages": {"sklearn": "1.9.1", "chemotools": "0.4.4"},
+          "runtimes": [],
+          "published": "2026-12-07"
+        },
+        {
+          "version": "1.1.0",
+          "url": "https://github.com/acme/spectra-store/releases/download/soil-oc-1.1.0/model.json",
+          "format": "json",
+          "size": 698765,
+          "fingerprint": {
+            "algorithm": "sha256",
+            "value": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+          },
+          "signature": {"fitted": true, "inputs": {"n_features": 1000}},
+          "published": "2026-10-02"
+        }
+      ]
+    }
+  ]
+}

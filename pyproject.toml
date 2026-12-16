@@ -1,0 +1,74 @@
+[project]
+name = "openmodels-hub"
+version = "0.1.0.dev0"
+description = "Share openmodels files: pull from model stores on GitHub and, later, the openmodels Hub."
+authors = [
+    { name = "Alejandro Gutierrez", email = "a.gutierrez@g-npd.com" },
+]
+maintainers = [
+    { name = "Alejandro Gutierrez", email = "a.gutierrez@g-npd.com" },
+]
+license = "MIT"
+readme = "README.md"
+requires-python = ">=3.11,<4.0"
+keywords = ["scikit-learn", "openmodels", "model-store", "model-registry", "mlops"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+# openmodels 0.4 brings the CLI and its `openmodels.cli` entry-point group. The lower bound allows the
+# 0.4.0 release candidates while 0.4.0 isn't out; make it ">=0.4,<1" for the first release.
+dependencies = [
+    "openmodels (>=0.4.0rc1,<1)",
+]
+
+# Adds `openmodels store ...` (and later login/push/deploy) to the `openmodels` command (D1, D15).
+[project.entry-points."openmodels.cli"]
+hub = "openmodels_hub.cli:register"
+
+[project.urls]
+Homepage = "https://openmodels-dev.github.io/openmodels-hub/"
+Repository = "https://github.com/openmodels-dev/openmodels-hub"
+Documentation = "https://openmodels-dev.github.io/openmodels-hub/"
+Changelog = "https://github.com/openmodels-dev/openmodels-hub/blob/main/CHANGELOG.md"
+Issues = "https://github.com/openmodels-dev/openmodels-hub/issues"
+
+[tool.poetry]
+packages = [{ include = "openmodels_hub" }]
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^9.0.3"
+mypy = "^1.10.0"
+black = "^26.3.1"
+flake8 = "^7.1.1"
+flake8-print = "^5.0"
+jsonschema = ">=4.23"
+
+[tool.poetry.group.docs]
+optional = true
+
+[tool.poetry.group.docs.dependencies]
+sphinx = "^8.0"
+pydata-sphinx-theme = ">=0.15"
+myst-parser = "^4.0"
+
+[build-system]
+requires = ["poetry-core>=2.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.black]
+target-version = ["py311"]
+
+[tool.mypy]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

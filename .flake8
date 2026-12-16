@@ -1,0 +1,7 @@
+[flake8]
+max-line-length = 200
+extend-ignore = E203, W503
+max-complexity = 15
+# flake8-print: no leftover print() calls; the command line prints on purpose.
+per-file-ignores =
+    openmodels_hub/cli.py: T201
