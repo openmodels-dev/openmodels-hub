@@ -1264,14 +1264,14 @@ files = [
 
 [[package]]
 name = "openmodels"
-version = "0.4.0rc2"
+version = "0.4.0"
 description = "Export scikit-learn model files to JSON for sharing or deploying predictive models with peace of mind."
 optional = false
 python-versions = "<4.0,>=3.11"
 groups = ["main"]
 files = [
-    {file = "openmodels-0.4.0rc2-py3-none-any.whl", hash = "sha256:9e2334e689562a46663fecdd3b8df1c8cc69381e33725ac19f28adbdb35b5fa6"},
-    {file = "openmodels-0.4.0rc2.tar.gz", hash = "sha256:5ab6cb8e0f83dc81d6ee5e72bc50706da7e2d384781730bddbc845eda8b6c237"},
+    {file = "openmodels-0.4.0-py3-none-any.whl", hash = "sha256:e884e08a4c61c7bea4d9ccd4f7978ded1b2068d85def26ca5e6f23df2149e38d"},
+    {file = "openmodels-0.4.0.tar.gz", hash = "sha256:cac856a00647ce652dc6c95d8f9e3940e6b471b2a0d0470cdc797464c92508f2"},
 ]
 
 [package.dependencies]
@@ -2281,4 +2281,4 @@ zstd = ["backports-zstd (>=1.0.0) ; python_version < \"3.14\""]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<4.0"
-content-hash = "a6a1b58c88ee5c48512206f3f9e87c11a86d280f7fc54819024f4d566e69da08"
+content-hash = "395e918f3a2e3a4ea999e8d5e4622c2021f6a0356d3cd69caaed7f92d9d53365"

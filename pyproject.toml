@@ -24,10 +24,9 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-# openmodels 0.4 brings the CLI and its `openmodels.cli` entry-point group. The lower bound allows the
-# 0.4.0 release candidates while 0.4.0 isn't out; make it ">=0.4,<1" for the first release.
+# openmodels 0.4 brings the CLI and its `openmodels.cli` entry-point group.
 dependencies = [
-    "openmodels (>=0.4.0rc1,<1)",
+    "openmodels (>=0.4.0,<1)",
     "jsonschema (>=4.23,<5)",
     "httpx (>=0.27,<1)",
     "platformdirs (>=4.2,<5)",
