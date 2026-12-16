@@ -1,6 +1,5 @@
 """Shared test helpers: catalog entries from real files, and a fake GitHub."""
 
-import copy
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -8,21 +7,14 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 import openmodels
 
+from openmodels_hub.index import catalog_signature
+
 
 def catalog_entry(
     path: Path, version: str, url: Optional[str] = None
 ) -> Dict[str, Any]:
     """A version entry built from what openmodels reports, as ``store index`` will."""
-    contract = copy.deepcopy(openmodels.signature(str(path)))
-    names = contract.get("inputs", {}).pop("feature_names", None)
-    if names:
-        try:
-            contract["inputs"]["axis"] = {
-                "first": float(names[0]),
-                "last": float(names[-1]),
-            }
-        except ValueError:
-            pass  # not a numeric axis: the names stay in the file only
+    contract = catalog_signature(openmodels.signature(str(path)))
     report = openmodels.inspect(str(path)).to_dict()
     entry: Dict[str, Any] = {
         "version": version,

@@ -27,9 +27,9 @@ RESERVED_SHORTCUTS = {"gl": "gitlab.com"}
 #: Hosts whose stores the client can read.
 SUPPORTED_HOSTS = frozenset({"github.com"})
 
-_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
-_VERSION = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")
-_FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
+NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+VERSION_PATTERN = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")
+FINGERPRINT_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 _SEGMENT = re.compile(r"^[A-Za-z0-9_.-]+$")
 _HOST = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
 
@@ -115,18 +115,18 @@ def _split_selector(text: str) -> Tuple[str, Selector]:
         name, _, value = last.partition("@")
         if value.startswith("sha256:"):
             digest = value[len("sha256:") :]
-            if not _FINGERPRINT.match(digest):
+            if not FINGERPRINT_PATTERN.match(digest):
                 raise RefError(
                     f"{text!r}: a fingerprint pin is @sha256: and 64 lowercase hex digits"
                 )
             selector = Selector("fingerprint", digest)
         else:
-            if not _VERSION.match(value):
+            if not VERSION_PATTERN.match(value):
                 raise RefError(f"{text!r}: {value!r} isn't a valid version")
             selector = Selector("version", value)
     elif ":" in last:
         name, _, value = last.partition(":")
-        if not _NAME.match(value):
+        if not NAME_PATTERN.match(value):
             raise RefError(f"{text!r}: {value!r} isn't a valid tag")
         selector = Selector("tag", value)
     else:
@@ -135,7 +135,7 @@ def _split_selector(text: str) -> Tuple[str, Selector]:
 
 
 def _check_model_name(name: str, text: str) -> None:
-    if not _NAME.match(name):
+    if not NAME_PATTERN.match(name):
         raise RefError(
             f"{text!r}: {name!r} isn't a valid model name (lowercase letters, digits, "
             "'.', '_' and '-')"
@@ -200,7 +200,7 @@ def parse_ref(text: str) -> ModelRef:
             "host (gh:owner/repo/model); or pass --store ALIAS with the model name"
         )
     owner, model = segments
-    if not _NAME.match(owner):
+    if not NAME_PATTERN.match(owner):
         raise RefError(f"{original!r}: {owner!r} isn't a valid owner name")
     _check_model_name(model, original)
     return ModelRef(model, selector, owner=owner)

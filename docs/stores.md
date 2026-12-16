@@ -10,9 +10,8 @@ published at
 and ships inside the package (`openmodels_hub.catalog.catalog_schema()`).
 
 ```{note}
-You don't write the catalog by hand. `openmodels store index` builds it from the model files in the repository,
-and the `validate-store` action checks it on every pull request. Both come in later releases of
-`openmodels-hub`; this page describes what they produce.
+You don't write the catalog by hand: `openmodels store index` builds it from the model files in the repository
+(see [Publishing a store](publishing.md)). This page describes what it produces, for readers of catalogs.
 ```
 
 ## Example
@@ -75,9 +74,11 @@ signature as in a function signature. It has nothing to do with cryptographic si
 `attestations`.
 
 One change from the library's output keeps catalogs small: the per-feature names (`inputs.feature_names`) are
-left out. When they are numbers, such as the wavenumbers of a spectrum, the catalog keeps the first and last as
-`inputs.axis`, so `{"n_features": 1000, "axis": {"first": 4000, "last": 1003}}` describes a 1000-point spectrum
-from 4000 to 1003. The full names are still in the file, and `openmodels inspect` shows them.
+left out. When they form an axis (all numbers, strictly increasing or decreasing, such as the wavenumbers of a
+spectrum), the catalog keeps the first and last as `inputs.axis`, so
+`{"n_features": 1000, "axis": {"first": 4000, "last": 1003}}` describes a 1000-point spectrum from 4000 to 1003.
+Other names, such as the columns of tabular data, leave only `n_features`. The full names are still in the file,
+and `openmodels inspect` shows them.
 
 ### File URLs
 

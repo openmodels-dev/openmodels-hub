@@ -137,6 +137,43 @@ def _register_store(subparsers: Any) -> None:
     p.add_argument("store", nargs="?", help="alias or location (default: all)")
     p.set_defaults(func=_run("store update", _cmd_store_update))
 
+    p = sub.add_parser(
+        "index",
+        help="build the catalog of a store you publish",
+        description=(
+            "Write openmodels-store.json from store.toml and the files in "
+            "models/<name>/<version>/ (and release assets listed in store.toml). With "
+            "--check, write nothing and fail if the catalog is out of date or a file has "
+            "problems."
+        ),
+    )
+    p.add_argument(
+        "dir", nargs="?", default=".", help="the store's folder (default: .)"
+    )
+    p.add_argument("--check", action="store_true", help="only check; write nothing")
+    p.add_argument(
+        "--verify",
+        action="store_true",
+        help="load each model and rerun its verification rows",
+    )
+    p.add_argument(
+        "--refresh-assets",
+        action="store_true",
+        help="download release assets again even if their entry is unchanged",
+    )
+    p.add_argument(
+        "--estimators",
+        action="append",
+        metavar="MODULE:ATTR",
+        help="register third-party estimator classes (repeatable)",
+    )
+    p.add_argument(
+        "--no-plugins",
+        action="store_true",
+        help="don't use installed estimator plugins",
+    )
+    p.set_defaults(func=_run("store index", _cmd_store_index))
+
 
 def _cmd_store_add(args: argparse.Namespace) -> int:
     with _stores() as stores:
@@ -201,6 +238,109 @@ def _cmd_store_update(args: argparse.Namespace) -> int:
                 failed += 1
                 print(f"{record.location}: {e}", file=sys.stderr)
     return FAILED if failed else OK
+
+
+class _AssetReader:
+    """Downloads release assets for `store index`, opening the network only if needed."""
+
+    def __init__(self) -> None:
+        self.fetcher: Any = None
+
+    def __call__(self, url: str) -> bytes:
+        from urllib.parse import urlsplit
+
+        from . import github
+        from .refs import StoreLocation
+        from .store import max_download_bytes
+
+        if self.fetcher is None:
+            self.fetcher = github.Fetcher(
+                github.client_factory(), github.github_token()
+            )
+        limit = max_download_bytes()
+        parts = urlsplit(url)
+        segments = parts.path.strip("/").split("/")
+        if parts.hostname == "github.com" and len(segments) >= 2:
+            location = StoreLocation("github.com", (segments[0], segments[1]))
+            data: bytes = github.GitHubStore(location, self.fetcher).file(url, limit)
+            return data
+        data = self.fetcher.get(url, limit, what=url)
+        return data
+
+    def close(self) -> None:
+        if self.fetcher is not None:
+            self.fetcher.client.close()
+
+
+def _entries(catalog: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    found: Dict[str, Any] = {}
+    for model in (catalog or {}).get("models", []) or []:
+        for entry in model.get("versions", []) or []:
+            found[f"{model.get('name')} {entry.get('version')}"] = entry
+    return found
+
+
+def _changes(old: Optional[Dict[str, Any]], new: Dict[str, Any]) -> List[str]:
+    """What differs between two catalogs, by version, for `--check` output."""
+    before, after = _entries(old), _entries(new)
+    lines = [f"  new: {k}" for k in after if k not in before]
+    lines += [f"  removed: {k}" for k in before if k not in after]
+    lines += [f"  changed: {k}" for k in after if k in before and before[k] != after[k]]
+    if not lines:
+        lines.append("  store details, tags or ordering")
+    return lines
+
+
+def _cmd_store_index(args: argparse.Namespace) -> int:
+    from .catalog import CATALOG_FILE
+    from .config import write_atomic
+    from .index import build_catalog, read_previous
+
+    root = Path(args.dir)
+    if not root.is_dir():
+        raise RefError(f"{root}: no such folder")
+    serializer = _serializer(args.estimators, not args.no_plugins)
+    previous = read_previous(root)
+    reader = _AssetReader()
+    try:
+        result = build_catalog(
+            root,
+            serializer=serializer,
+            previous=previous,
+            asset_reader=reader,
+            refresh_assets=args.refresh_assets,
+            verify=args.verify,
+        )
+    finally:
+        reader.close()
+    for note in result.notes:
+        print(f"note: {note}", file=sys.stderr)
+    if not result.ok:
+        for problem in result.problems:
+            print(f"problem: {problem}", file=sys.stderr)
+        print(f"{len(result.problems)} problem(s); {CATALOG_FILE} not written.")
+        return FAILED
+    assert result.catalog is not None
+    models = result.catalog["models"]
+    count = f"{len(models)} models, {sum(len(m['versions']) for m in models)} versions"
+    path = root / CATALOG_FILE
+    current = path.read_text(encoding="utf-8") if path.exists() else None
+    if args.check:
+        if current == result.text:
+            print(f"{CATALOG_FILE} is up to date ({count}).")
+            return OK
+        print(
+            f"{CATALOG_FILE} is out of date; run `openmodels store index` and commit it:"
+        )
+        for line in _changes(previous, result.catalog):
+            print(line)
+        return FAILED
+    if current == result.text:
+        print(f"{CATALOG_FILE} is already up to date ({count}).")
+        return OK
+    write_atomic(path, result.text.encode("utf-8"))
+    print(f"Wrote {path} ({count}).")
+    return OK
 
 
 # --- search ---------------------------------------------------------------------------------

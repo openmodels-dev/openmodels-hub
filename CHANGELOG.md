@@ -23,4 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verification rows. Files are cached by fingerprint and checked again on each use.
 - Private GitHub stores: with a token (`GITHUB_TOKEN`, `GH_TOKEN` or `gh auth login`), stores are read through
   the GitHub API, release assets included. The token is sent only to `api.github.com`, never past a redirect.
-- Runtime dependencies: `jsonschema`, `httpx`, `platformdirs`.
+- `openmodels store index [DIR]` builds a store's `openmodels-store.json` from `store.toml` and the files in
+  `models/<name>/<version>/` (and release assets listed in `store.toml`), reading each with openmodels without
+  loading it; files with problems are refused. Deterministic output; versions keep their first `published`
+  date. `--check` fails when the catalog is out of date (for CI), `--verify` reruns verification rows.
+- Runtime dependencies: `jsonschema`, `httpx`, `platformdirs`, `packaging`.
