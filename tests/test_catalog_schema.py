@@ -1,11 +1,10 @@
-import copy
 import json
 from pathlib import Path
 from typing import Any, Dict
 
 import numpy as np
-import openmodels
 import pytest
+from helpers import catalog_entry
 from jsonschema import Draft202012Validator
 from openmodels import SerializationManager, SklearnSerializer
 from sklearn.cross_decomposition import PLSRegression
@@ -134,37 +133,6 @@ def test_invalid_values_rejected(
     assert not validator.is_valid(example)
 
 
-def _catalog_entry(path: Path, version: str) -> Dict[str, Any]:
-    """A version entry built from what openmodels reports, as ``store index`` will."""
-    contract = copy.deepcopy(openmodels.signature(str(path)))
-    names = contract.get("inputs", {}).pop("feature_names", None)
-    if names:
-        try:
-            contract["inputs"]["axis"] = {
-                "first": float(names[0]),
-                "last": float(names[-1]),
-            }
-        except ValueError:
-            pass  # not a numeric axis: the names stay in the file only
-    report = openmodels.inspect(str(path)).to_dict()
-    entry: Dict[str, Any] = {
-        "version": version,
-        "url": path.name,
-        "format": report["format"]["name"],
-        "format_version": report["format"]["version"],
-        "size": path.stat().st_size,
-        "fingerprint": {
-            "algorithm": "sha256",
-            "value": openmodels.fingerprint(str(path)),
-        },
-        "signature": contract,
-        "packages": report["metadata"]["packages"],
-    }
-    if report["verification"]:
-        entry["verification"] = report["verification"]
-    return entry
-
-
 def test_entries_from_real_files_are_valid(
     validator: Draft202012Validator, tmp_path: Path
 ) -> None:
@@ -180,8 +148,8 @@ def test_entries_from_real_files_are_valid(
     classifier = LogisticRegression().fit(X, (y > 0).astype(int))
     manager.save(classifier, tmp_path / "clf.json")
 
-    pls = _catalog_entry(tmp_path / "pls.json", "1.0.0")
-    clf = _catalog_entry(tmp_path / "clf.json", "0.1.0")
+    pls = catalog_entry(tmp_path / "pls.json", "1.0.0")
+    clf = catalog_entry(tmp_path / "clf.json", "0.1.0")
     catalog = {
         "schema": SCHEMA_VERSION,
         "name": "probe",

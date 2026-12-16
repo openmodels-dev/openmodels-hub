@@ -19,6 +19,23 @@ Once released:
 pip install openmodels-hub
 ```
 
+## Use
+
+```bash
+openmodels pull gh:acme/spectra-models/soil-oc@1.2.0     # no account needed
+openmodels store add gh:acme/spectra-models --name acme
+openmodels search soil
+```
+
+```python
+import openmodels_hub
+
+model = openmodels_hub.load("gh:acme/spectra-models/soil-oc:latest")
+```
+
+Every file is checked before anything is built from it: its size and fingerprint against the store's catalog,
+then `openmodels inspect`. Private stores use your GitHub token (`GITHUB_TOKEN` or `gh auth login`).
+
 ## Development
 
 ```bash
@@ -26,7 +43,7 @@ git clone https://github.com/openmodels-dev/openmodels-hub.git
 cd openmodels-hub
 poetry install
 poetry run pytest
-poetry run openmodels --help   # lists the `store` command
+poetry run openmodels --help   # lists the store, search and pull commands
 ```
 
 ## Documentation

@@ -4,17 +4,18 @@ Share [openmodels](https://openmodels-dev.github.io/openmodels/) files: pull mod
 GitHub, checked by fingerprint before anything is loaded.
 
 ```{note}
-In development. Nothing is released yet; the first release (0.1.0) brings `openmodels store` and
-`openmodels pull`.
+In development. Nothing is released yet; the first release (0.1.0) brings `openmodels store`, `search` and
+`pull`.
 ```
 
 ```bash
 pip install openmodels-hub   # once released
-openmodels --help            # lists the `store` command
+openmodels pull gh:acme/spectra-models/soil-oc
 ```
 
 ```{toctree}
 :maxdepth: 2
 
+using-stores
 stores
 ```

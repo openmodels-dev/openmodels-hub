@@ -10,6 +10,8 @@ Guidance for Claude Code in the `openmodels-hub` repository: the `openmodels-hub
   (pickle included) before anything is built.
 - The store catalog format is `openmodels-store/1`: the schema in `openmodels_hub/schemas/` and
   `docs/stores.md` change together, and version 1 only gains optional fields.
+- A GitHub token is sent only to `api.github.com` (`github.TOKEN_HOSTS`), never to other hosts and never past a
+  redirect. Tests use the fake GitHub in `tests/helpers.py`; CI never touches the network.
 - Never log request or response bodies sent to the Hub's inference.
 - No secrets in git: no `.pem`, `.env`, keys or tokens. PyPI publishing uses trusted publishing.
 - Commit messages: Conventional Commits, `type(scope): summary`, imperative, ≤ 72 chars, no period.
