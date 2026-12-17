@@ -1,6 +1,6 @@
 [project]
 name = "openmodels-hub"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Share openmodels files: pull from model stores on GitHub and, later, the openmodels Hub."
 authors = [
     { name = "Alejandro Gutierrez", email = "a.gutierrez@g-npd.com" },
@@ -13,7 +13,7 @@ readme = "README.md"
 requires-python = ">=3.11,<4.0"
 keywords = ["scikit-learn", "openmodels", "model-store", "model-registry", "mlops"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",

@@ -4,12 +4,12 @@ Share [openmodels](https://openmodels-dev.github.io/openmodels/) files: pull mod
 GitHub, checked by fingerprint before anything is loaded.
 
 ```{note}
-In development. Nothing is released yet; the first release (0.1.0) brings `openmodels store`, `search`, `pull`
-and `store index`.
+Alpha: `openmodels store`, `search`, `pull` and `store index` work; the Hub commands come later. Expect changes
+before 1.0.
 ```
 
 ```bash
-pip install openmodels-hub   # once released
+pip install openmodels-hub
 openmodels pull gh:acme/spectra-models/soil-oc
 ```
 
