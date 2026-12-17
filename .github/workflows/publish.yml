@@ -1,20 +1,23 @@
 name: Publish to PyPI
 
+# Run by hand: Actions > Publish to PyPI > Run workflow, on main. It publishes the version in pyproject.toml,
+# then tags the commit v<version> and creates its GitHub release from the CHANGELOG section.
+#
 # Trusted publishing: PyPI trusts this workflow (openmodels-dev/openmodels-hub, publish.yml, environment
-# "pypi") through OIDC, so no API token is stored in the repository. Runs on a version tag such as
-# v0.1.0 or v0.1.0rc1; the tag must match the version in pyproject.toml.
+# "pypi") through OIDC, so no API token is stored in the repository.
 
 permissions:
   contents: read
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
       - uses: actions/checkout@v6
@@ -30,15 +33,24 @@ jobs:
           pip install poetry twine
           poetry install
 
-      - name: Verify version
-        env:
-          TAG: ${{ github.ref_name }}
+      - name: Check the version
+        id: version
         run: |
-          current_version=$(poetry version -s)
-          if [ "v$current_version" != "$TAG" ]; then
-            echo "Version mismatch. pyproject.toml has $current_version, but the tag is $TAG"
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Run this workflow on main (it ran on $GITHUB_REF)"
             exit 1
           fi
+          version=$(poetry version -s)
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "Tag v$version already exists: bump the version in pyproject.toml first"
+            exit 1
+          fi
+          if ! grep -q "^## \[$version\] - [0-9]" CHANGELOG.md; then
+            echo "CHANGELOG.md has no dated section for $version (## [$version] - YYYY-MM-DD)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version"
 
       - name: Run tests
         run: poetry run pytest
@@ -74,3 +86,28 @@ jobs:
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    needs: [build, publish-pypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Download distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Tag and create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {f = 1; next} f && /^## \[/ {exit} f' \
+            CHANGELOG.md > notes.md
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md
