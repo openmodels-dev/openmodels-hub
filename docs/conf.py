@@ -36,6 +36,13 @@ intersphinx_mapping = {
 html_theme = "pydata_sphinx_theme"
 html_static_path = ["_static"]
 html_theme_options = {
+    # Light and dark versions: the logos are black, so dark mode gets a white copy.
+    "logo": {
+        "image_light": "_static/logoOpenmodels_hub.svg",
+        "image_dark": "_static/logoOpenmodels_hub_dark.svg",
+        "text": "openmodels-hub",
+        "alt_text": "openmodels-hub",
+    },
     "icon_links": [
         {
             "name": "GitHub",
