@@ -1,4 +1,4 @@
-# openmodels-hub
+# <img src="docs/logoOpenmodels_hub.svg" alt="" width="96" align="top" />&nbsp;&nbsp;&nbsp;openmodels-hub
 
 Share [openmodels](https://github.com/openmodels-dev/openmodels) files. `openmodels-hub` adds commands to the
 `openmodels` command line to pull models from **model stores**: GitHub repositories with a catalog of
