@@ -114,6 +114,5 @@ catalog. Store signing adds that.
 
 ## Extending the format
 
-Readers ignore fields they don't know, so a catalog can carry more than this page describes. The openmodels Hub
-uses this rule: the manifest it sends to devices is this format plus its own fields. Changes to version 1 only
-add optional fields; anything that would make an old reader misread a catalog goes in `openmodels-store/2`.
+Readers ignore fields they don't know, so a catalog can carry more than this page describes. Changes to
+version 1 only add optional fields; anything that would make an old reader misread a catalog goes in `openmodels-store/2`.

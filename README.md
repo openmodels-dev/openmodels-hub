@@ -2,10 +2,9 @@
 
 Share [openmodels](https://github.com/openmodels-dev/openmodels) files. `openmodels-hub` adds commands to the
 `openmodels` command line to pull models from **model stores**: GitHub repositories with a catalog of
-openmodels files, checked by fingerprint before anything is loaded. Later it will also talk to the openmodels
-Hub (`login`, `push`, `deploy`).
+openmodels files, checked by fingerprint before anything is loaded.
 
-> **Status: alpha.** Pulling from model stores works; the Hub commands come later. Expect changes before 1.0.
+> **Status: alpha.** Expect changes before 1.0.
 
 The core `openmodels` library stays network-free: everything that uses the network lives in this package and
 plugs into the `openmodels` command through the `openmodels.cli` entry-point group.

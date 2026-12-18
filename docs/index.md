@@ -4,8 +4,7 @@ Share [openmodels](https://openmodels-dev.github.io/openmodels/) files: pull mod
 GitHub, checked by fingerprint before anything is loaded.
 
 ```{note}
-Alpha: `openmodels store`, `search`, `pull` and `store index` work; the Hub commands come later. Expect changes
-before 1.0.
+Alpha: expect changes before 1.0.
 ```
 
 ```bash

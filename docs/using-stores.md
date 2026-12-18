@@ -34,7 +34,6 @@ A reference says where the model comes from:
 | `…/soil-oc:stable` | The version the `stable` tag points to. Without a selector, `latest`. |
 | `…/soil-oc@1.2.0` | Version `1.2.0`. |
 | `…/soil-oc@sha256:88db…` | The version with this fingerprint: always exactly the same file. Use it to pin a model in scripts and deployments. |
-| `acme/soil-oc` | A model on the openmodels Hub (not available yet). |
 
 The same reference works on any machine, so it can go in shared notebooks, scripts and docs.
 
