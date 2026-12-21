@@ -94,14 +94,19 @@ it was first indexed with.
 
 ## Check it in CI
 
-Run the check on every pull request, so the catalog can't drift from the files:
+Run the check on every pull request with the
+[validate-store](https://github.com/openmodels-dev/validate-store) action, so the catalog can't drift from the
+files and every model is loaded and verified:
 
 ```yaml
-- run: pip install openmodels-hub
-- run: openmodels store index --check --verify
+- uses: actions/checkout@v6
+- uses: openmodels-dev/validate-store@v1
 ```
 
-Install the packages your models need (chemotools, for example) in the same step.
+The [store template](https://github.com/openmodels-dev/openmodels-store-template) already has this workflow.
+The action installs only `openmodels-hub`, with scikit-learn. If your models use another package, such as
+chemotools, see
+[Models that need other packages](https://github.com/openmodels-dev/validate-store#models-that-need-other-packages).
 
 Once the store is on GitHub, anyone can pull from it: `openmodels pull gh:<owner>/<repo>/<model>`. For a
 private repository, only people whose GitHub token can read it.
