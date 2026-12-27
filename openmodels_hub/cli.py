@@ -8,6 +8,7 @@ returns an exit code.
 import argparse
 import importlib
 import json
+import os
 import shutil
 import sys
 import warnings
@@ -22,7 +23,8 @@ OK, FAILED, USAGE = 0, 1, 2
 
 
 def register(subparsers: Any) -> None:
-    """Add the ``store``, ``search`` and ``pull`` commands."""
+    """Add the ``login``, ``logout``, ``store``, ``search`` and ``pull`` commands."""
+    _register_login(subparsers)
     _register_store(subparsers)
     _register_search(subparsers)
     _register_pull(subparsers)
@@ -98,6 +100,74 @@ def _table(header: List[str], rows: List[List[str]]) -> None:
     widths = [max(len(str(c)) for c in col) for col in zip(header, *rows)]
     for row in [header, *rows]:
         print("  ".join(str(c).ljust(w) for c, w in zip(row, widths)).rstrip())
+
+
+# --- login ----------------------------------------------------------------------------------
+
+
+def _register_login(subparsers: Any) -> None:
+    p = subparsers.add_parser(
+        "login",
+        help="sign in to the openmodels Hub with a key (openmodels-hub)",
+        description=(
+            "Asks for a key created on the Hub, checks it and saves it for the next commands. "
+            "In CI, set OPENMODELS_HUB_TOKEN instead."
+        ),
+    )
+    p.set_defaults(func=_run("login", _cmd_login))
+
+    p = subparsers.add_parser(
+        "logout", help="delete the key saved by login (openmodels-hub)"
+    )
+    p.set_defaults(func=_run("logout", _cmd_logout))
+
+
+def _read_key(url: str) -> str:
+    """Ask for the key without showing it, or read it from a file or pipe."""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline()
+    from getpass import getpass
+
+    try:
+        return getpass(f"Create a key at {url}/keys and paste it here (hidden): ")
+    except (EOFError, KeyboardInterrupt):
+        raise HubError("cancelled") from None
+
+
+def _cmd_login(args: argparse.Namespace) -> int:
+    from . import hub
+
+    url = hub.hub_url()
+    key = hub.check_key(_read_key(url))
+    with hub.Hub(url, key) as api:
+        username = api.me().get("username")
+        name = api.name
+    hub.save_key(url, key)
+    if username:
+        print(f"Signed in to {name} as {username}.")
+    else:
+        print(f"Signed in to {name}. Choose a username there before you push a model.")
+    if os.environ.get(hub.KEY_VARIABLE, "").strip():
+        print(
+            f"{hub.KEY_VARIABLE} is set, and is used instead of this key.",
+            file=sys.stderr,
+        )
+    return OK
+
+
+def _cmd_logout(args: argparse.Namespace) -> int:
+    from . import hub
+
+    url = hub.hub_url()
+    if hub.forget_key(url):
+        print(
+            f"Deleted the key from this computer. To stop it working, revoke it at {url}/keys."
+        )
+    else:
+        print("You weren't signed in.")
+    if os.environ.get(hub.KEY_VARIABLE, "").strip():
+        print(f"{hub.KEY_VARIABLE} is still set, and is still used.", file=sys.stderr)
+    return OK
 
 
 # --- store ----------------------------------------------------------------------------------

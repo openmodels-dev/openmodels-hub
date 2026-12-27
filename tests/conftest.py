@@ -4,7 +4,7 @@ from typing import Any, Dict, Iterator, Optional
 
 import numpy as np
 import pytest
-from helpers import FakeGitHub, catalog_entry
+from helpers import FakeGitHub, FakeHub, catalog_entry
 from openmodels import SerializationManager, SklearnSerializer
 from sklearn.linear_model import LogisticRegression
 
@@ -21,6 +21,8 @@ def hub_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("OPENMODELS_HUB_HOME", str(home))
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("OPENMODELS_HUB_TOKEN", raising=False)
+    monkeypatch.delenv("OPENMODELS_HUB_URL", raising=False)
     monkeypatch.setattr(store, "github_token", lambda: None)
     work = tmp_path / "work"
     work.mkdir()
@@ -31,6 +33,13 @@ def hub_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def fake_github(hub_home: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     fake = FakeGitHub()
+    monkeypatch.setattr(github, "client_factory", fake.client)
+    return fake
+
+
+@pytest.fixture
+def fake_hub(hub_home: Path, monkeypatch: pytest.MonkeyPatch) -> FakeHub:
+    fake = FakeHub()
     monkeypatch.setattr(github, "client_factory", fake.client)
     return fake
 

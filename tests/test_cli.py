@@ -11,7 +11,7 @@ def test_register_adds_the_commands() -> None:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command")
     register(sub)
-    assert {"store", "search", "pull"} <= set(sub.choices)
+    assert {"login", "logout", "store", "search", "pull"} <= set(sub.choices)
 
 
 def test_entry_point_is_declared() -> None:
