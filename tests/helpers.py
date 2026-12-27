@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import httpx
 import openmodels
@@ -86,6 +86,8 @@ class FakeHub(FakeGitHub):
         self.users: Dict[str, Optional[str]] = {"omh_alice": "alice", "omh_new": None}
         #: By owner/name: whether it's public, its license, and the file of each version.
         self.models: Dict[str, Dict[str, Any]] = {}
+        #: What happens to a file on its way to whoever downloads it.
+        self.damage: Callable[[bytes], bytes] = lambda file: file
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if str(request.url) in self.routes or not str(request.url).startswith(
@@ -105,9 +107,28 @@ class FakeHub(FakeGitHub):
             if request.method == "POST" and rest == ["versions"] and mine:
                 return self._push(f"{owner}/{name}", request)
             model = self.models.get(f"{owner}/{name}")
-            if model and (mine or model["public"]) and not rest:
-                return httpx.Response(200, json={"public": model["public"]})
+            if model and (mine or model["public"]):
+                return self._read(model, rest)
         return self.refuse(404, "not_found", "There's no such model.")
+
+    def _read(self, model: Dict[str, Any], rest: List[str]) -> httpx.Response:
+        if not rest:
+            return httpx.Response(200, json={"public": model["public"]})
+        prints = [openmodels.fingerprint(f) for f in model["files"]]
+        refs = {str(i): i for i in range(1, len(prints) + 1)}
+        refs.update({f"sha256:{p}": i for i, p in enumerate(prints, 1)})
+        number = {**refs, "latest": len(prints)}.get(rest[1])
+        if number is None:
+            return self.refuse(404, "not_found", "The model has no such version.")
+        file = model["files"][number - 1]
+        if rest[2:] == ["file"]:
+            return httpx.Response(200, content=self.damage(file))
+        answer = {
+            "number": number,
+            "size": len(file),
+            "fingerprint": prints[number - 1],
+        }
+        return httpx.Response(200, json=answer)
 
     def _push(self, name: str, request: httpx.Request) -> httpx.Response:
         params, data = request.url.params, request.content

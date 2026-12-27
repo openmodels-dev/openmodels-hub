@@ -17,6 +17,7 @@ import httpx
 
 from . import config, github
 from .errors import HubError, NotFoundError, TransferError
+from .refs import FINGERPRINT_PATTERN
 
 DEFAULT_URL = "https://openmodelshub.com"
 URL_VARIABLE = "OPENMODELS_HUB_URL"
@@ -143,6 +144,24 @@ class Hub:
         """A model and its versions."""
         return self._json(self._send("GET", f"/v1/models/{owner}/{name}")[1])
 
+    def version(self, owner: str, name: str, ref: str) -> Dict[str, Any]:
+        """One version of a model: `ref` is its number, ``latest`` or ``sha256:<hex>``."""
+        path = f"/v1/models/{owner}/{name}/versions/{ref}"
+        found = self._json(self._send("GET", path)[1])
+        number, size = found.get("number"), found.get("size")
+        if (
+            type(number) is not int
+            or type(size) is not int
+            or not FINGERPRINT_PATTERN.match(str(found.get("fingerprint")))
+        ):
+            raise TransferError(f"{self.name} sent an answer that isn't the Hub's")
+        return found
+
+    def download(self, owner: str, name: str, number: int, size: int) -> bytes:
+        """The file of a version, of at most `size` bytes."""
+        path = f"/v1/models/{owner}/{name}/versions/{number}/file"
+        return self._send("GET", path, limit=size, waiting="Downloading...")[1]
+
     def push(
         self,
         owner: str,
@@ -242,7 +261,8 @@ class Hub:
             )
             return HubError(f"{detail.rstrip('.')}: {fix}")
         if status == 404:
-            return NotFoundError(detail)
+            hint = ": if it's private, run `openmodels login` first"
+            return NotFoundError(detail if self.key else detail.rstrip(".") + hint)
         return HubError(detail)
 
 

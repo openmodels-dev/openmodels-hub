@@ -596,11 +596,12 @@ def _cmd_search(args: argparse.Namespace) -> int:
 def _register_pull(subparsers: Any) -> None:
     p = subparsers.add_parser(
         "pull",
-        help="download a model from a store, checked before use (openmodels-hub)",
+        help="download a model from the Hub or a store, checked before use (openmodels-hub)",
         description=(
-            "REF is gh:owner/repo/model or github.com/owner/repo/model, with :tag, @version "
+            "REF is owner/name for a Hub model, with @3 for its version 3. For a store, it's "
+            "gh:owner/repo/model or github.com/owner/repo/model, with :tag, @version "
             "or @sha256:<fingerprint>; or a model name with --store ALIAS. Without a "
-            "selector, the latest tag. The file is checked (size, fingerprint, inspect) "
+            "selector, the latest version. The file is checked (size, fingerprint, inspect) "
             "before anything is built, then loaded to rerun its verification rows."
         ),
     )
@@ -649,7 +650,8 @@ def _cmd_pull(args: argparse.Namespace) -> int:
         fetched = stores.fetch(ref, serializer=serializer)
         _print_notices(stores)
     version = fetched.version
-    print(f"From {fetched.location}, published by {_owner(fetched.record)}")
+    publisher = f", published by {_owner(fetched.record)}" if fetched.record else ""
+    print(f"From {fetched.location}{publisher}")
     if not args.no_verify:
         load_model(fetched, serializer=serializer)
     output = Path(

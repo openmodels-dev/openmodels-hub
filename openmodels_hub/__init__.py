@@ -28,12 +28,16 @@ def load(
     serializer: Any = None,
     verify: Any = None,
 ) -> Any:
-    """Load a model from a store, checked before anything is built.
+    """Load a model from the Hub or a store, checked before anything is built.
 
     Parameters
     ----------
     ref : str
-        ``gh:owner/repo/model`` or ``github.com/owner/repo/model``, optionally with
+        A Hub model, ``owner/name``, optionally with ``@3`` for its version 3 or
+        ``@sha256:<fingerprint>``; without one, the latest version. A private one needs
+        `openmodels login`, or a key in ``OPENMODELS_HUB_TOKEN``.
+
+        Or a store model: ``gh:owner/repo/model`` or ``github.com/owner/repo/model``, optionally with
         ``:tag``, ``@version`` or ``@sha256:<fingerprint>``; without one, the ``latest`` tag.
         With `store`, only the model name and selector.
     store : str, optional
@@ -51,6 +55,7 @@ def load(
 
     Examples
     --------
+    >>> model = openmodels_hub.load("alice/soil-oc@3")
     >>> model = openmodels_hub.load("gh:acme/spectra-models/soil-oc@1.2.0")
     """
     from .cli import resolve_reference
