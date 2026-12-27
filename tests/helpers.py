@@ -84,6 +84,8 @@ class FakeHub(FakeGitHub):
         super().__init__()
         self.url = url
         self.users: Dict[str, Optional[str]] = {"omh_alice": "alice", "omh_new": None}
+        #: By owner/name: whether it's public, its license, and the file of each version.
+        self.models: Dict[str, Dict[str, Any]] = {}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if str(request.url) in self.routes or not str(request.url).startswith(
@@ -96,7 +98,35 @@ class FakeHub(FakeGitHub):
             return self.refuse(401, "invalid_key", "That key is wrong or was revoked.")
         if request.url.path == "/v1/me" and key:
             return httpx.Response(200, json={"username": self.users[key]})
-        return self.refuse(404, "not_found", "There's no such page.")
+        parts = request.url.path.split("/")
+        if parts[:3] == ["", "v1", "models"] and len(parts) >= 5:
+            owner, name, rest = parts[3], parts[4], parts[5:]
+            mine = owner == self.users.get(key)
+            if request.method == "POST" and rest == ["versions"] and mine:
+                return self._push(f"{owner}/{name}", request)
+            model = self.models.get(f"{owner}/{name}")
+            if model and (mine or model["public"]) and not rest:
+                return httpx.Response(200, json={"public": model["public"]})
+        return self.refuse(404, "not_found", "There's no such model.")
+
+    def _push(self, name: str, request: httpx.Request) -> httpx.Response:
+        params, data = request.url.params, request.content
+        settings = {
+            "public": params.get("public") == "true",
+            "license": params.get("license"),
+        }
+        model = self.models.setdefault(name, {**settings, "files": []})
+        if any(k in params and model[k] != v for k, v in settings.items()):
+            return self.refuse(409, "different_settings", "The model has others.")
+        created = data not in model["files"]
+        if created:
+            model["files"].append(data)
+        answer = {
+            "version": model["files"].index(data) + 1,
+            "public": model["public"],
+            "warnings": [],
+        }
+        return httpx.Response(201 if created else 200, json=answer)
 
     def refuse(self, status: int, error: str, detail: str) -> httpx.Response:
         return httpx.Response(status, json={"error": error, "detail": detail})

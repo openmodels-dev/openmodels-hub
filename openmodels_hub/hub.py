@@ -28,6 +28,9 @@ WAITING_AFTER = 3.0
 
 MAX_ANSWER_BYTES = 10_000_000
 
+#: The largest model file the Hub takes.
+MAX_FILE_BYTES = 10_000_000
+
 _KEY = re.compile(r"omh_[A-Za-z0-9_-]{1,200}")
 _LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -136,25 +139,64 @@ class Hub:
         """The account the key belongs to."""
         return self._json(self._send("GET", "/v1/me")[1])
 
+    def model(self, owner: str, name: str) -> Dict[str, Any]:
+        """A model and its versions."""
+        return self._json(self._send("GET", f"/v1/models/{owner}/{name}")[1])
+
+    def push(
+        self,
+        owner: str,
+        name: str,
+        data: bytes,
+        public: bool = False,
+        license: Optional[str] = None,
+    ) -> Tuple[bool, Dict[str, Any]]:
+        """Send a model file. Returns whether it made a new version, and that version. `public`
+        and `license` are for a new model: the Hub refuses them if the model has others.
+        """
+        params: Dict[str, str] = {}
+        if public:
+            params["public"] = "true"
+        if license is not None:
+            params["license"] = license
+        status, body = self._send(
+            "POST",
+            f"/v1/models/{owner}/{name}/versions",
+            params=params,
+            content=data,
+            waiting="Sending the file...",
+        )
+        return status == 201, self._json(body)
+
     def _send(
-        self, method: str, path: str, limit: int = MAX_ANSWER_BYTES
+        self,
+        method: str,
+        path: str,
+        limit: int = MAX_ANSWER_BYTES,
+        params: Optional[Dict[str, str]] = None,
+        content: Optional[bytes] = None,
+        waiting: str = "Waiting for the Hub to wake up...",
     ) -> Tuple[int, bytes]:
         """The status and body of a successful answer, of at most `limit` bytes. Raises
         `NotFoundError` on 404, `TransferError` when the Hub can't be reached or fails, and
         `HubError` with the Hub's own explanation when it refuses."""
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
-        waiting = threading.Timer(WAITING_AFTER, _say_waiting)
-        waiting.daemon = True
-        waiting.start()
+        if content is not None:
+            headers["Content-Type"] = "application/json"
+        timer = threading.Timer(WAITING_AFTER, _say, [waiting])
+        timer.daemon = True
+        timer.start()
         try:
             with self.client.stream(
                 method,
                 self.url + path,
+                params=params,
+                content=content,
                 headers=headers,
                 timeout=TIMEOUT,
                 follow_redirects=False,
             ) as response:
-                waiting.cancel()
+                timer.cancel()
                 body = bytearray()
                 for chunk in response.iter_bytes():
                     body.extend(chunk)
@@ -165,7 +207,7 @@ class Hub:
         except httpx.HTTPError as e:
             raise TransferError(f"can't reach {self.name}: {e}") from e
         finally:
-            waiting.cancel()
+            timer.cancel()
         if not response.is_success:
             raise self._refusal(response, bytes(body))
         return response.status_code, bytes(body)
@@ -204,6 +246,6 @@ class Hub:
         return HubError(detail)
 
 
-def _say_waiting() -> None:
-    sys.stderr.write("Waiting for the Hub to wake up...\n")
+def _say(text: str) -> None:
+    sys.stderr.write(text + "\n")
     sys.stderr.flush()
