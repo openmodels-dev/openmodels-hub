@@ -1,6 +1,7 @@
 """Where openmodels-hub keeps its files.
 
 - the store list, ``stores.json``, in the user config folder;
+- the keys saved by `openmodels login`, ``credentials.json``, in the same folder;
 - cached catalogs and model files in the user cache folder. Model files are cached by
   fingerprint, so a model reached through two stores is stored once.
 
@@ -37,9 +38,13 @@ def cache_dir() -> Path:
     return Path(user_cache_dir(_APP, appauthor=False))
 
 
+def credentials_path() -> Path:
+    return config_dir() / "credentials.json"
+
+
 def write_atomic(path: Path, data: bytes) -> None:
     """Write `data` to `path` through a temporary file in the same folder, so readers never
-    see a partial file."""
+    see a partial file. On Linux and macOS, only the user can read it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
     try:

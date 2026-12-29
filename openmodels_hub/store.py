@@ -1,11 +1,13 @@
-"""Stores: adding them, reading their catalogs, and getting model files safely.
+"""Stores: adding them, reading their catalogs, and getting model files safely, from stores and
+from the Hub.
 
-A file from a store is untrusted until checked. `Stores.fetch` checks, in order:
+A downloaded file is untrusted until checked. `Stores.fetch` checks, in order:
 
-1. the download stops past the size in the catalog (and a global cap);
-2. its size is exactly the catalog's;
+1. the download stops past the size in the catalog, or the one the Hub gives (and a global
+   cap);
+2. its size is exactly that;
 3. ``openmodels.inspect`` reads it without building anything: the fingerprint it computes
-   must be the catalog's, the file's own stored fingerprint must match, and it must report
+   must be the listed one, the file's own stored fingerprint must match, and it must report
    no problems (pickle refused, unknown classes, refused functions);
 4. only then is it cached, by fingerprint.
 
@@ -14,17 +16,18 @@ Loading the model (`load_model`) reruns its verification rows when it has them.
 
 import json
 import os
+import re
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 import openmodels
 
-from . import config, github
+from . import config, github, hub
 from .catalog import parse_catalog, select_version
 from .config import StoreList, StoreRecord
-from .errors import HubError, IntegrityError, TransferError
+from .errors import HubError, IntegrityError, RefError, TransferError
 from .github import Fetcher, GitHubStore, github_token
 from .refs import SUPPORTED_HOSTS, ModelRef, StoreLocation, parse_store
 
@@ -43,11 +46,15 @@ class Fetched:
     """A checked model file in the cache, and where it came from."""
 
     path: Path
-    location: StoreLocation
+    #: The store, or the Hub's host name.
+    location: Union[StoreLocation, str]
     model: Dict[str, Any]
     version: Dict[str, Any]
-    record: StoreRecord
+    #: None for a Hub model.
+    record: Optional[StoreRecord]
     from_cache: bool
+    #: The full reference of the exact version.
+    reference: str
     #: The file's own verification summary (from inspect), None if it has no rows.
     verification: Optional[Dict[str, Any]] = None
 
@@ -60,11 +67,6 @@ class Fetched:
     def fingerprint(self) -> str:
         value: str = self.version["fingerprint"]["value"]
         return value
-
-    @property
-    def reference(self) -> str:
-        """The full reference of the exact version."""
-        return f"{self.location}/{self.model['name']}@{self.version['version']}"
 
 
 class Stores:
@@ -167,11 +169,6 @@ class Stores:
         """The store record and a fresh catalog for a reference. A store that wasn't added
         is recorded, as `store add` would. Without network, the cached catalog is used.
         """
-        if ref.is_hub:
-            raise HubError(
-                f"{ref}: Hub references aren't supported yet; name a store model "
-                "(gh:owner/repo/model) or pass --store ALIAS"
-            )
         assert ref.store is not None
         record = self.list.by_location(ref.store)
         if record is None:
@@ -200,32 +197,103 @@ class Stores:
         serializer: Any = None,
     ) -> Fetched:
         """Get a model file, checked, into the cache (see the module docstring)."""
+        if ref.is_hub:
+            return self._fetch_from_hub(ref, serializer)
         record, catalog = self.resolve(ref)
         location = record.store
         model, version = select_version(catalog, ref.model, ref.selector, str(location))
-        expected = version["fingerprint"]["value"]
-        size = version["size"]
-        fmt = version["format"]
         source = f"{location}/{model['name']}@{version['version']}"
-        cap = max_download_bytes()
-        if size > cap:
-            raise TransferError(
-                f"{source} is {size} bytes, over the {cap} allowed "
-                "(set OPENMODELS_HUB_MAX_BYTES to raise it)"
-            )
-        path = config.model_cache_path(expected, fmt)
-        from_cache = path.exists()
-        if from_cache:
+
+        def download() -> bytes:
+            backend = self._backend(location, record.ref)
+            return backend.file(version["url"], version["size"])
+
+        path, from_cache, summary = _into_cache(version, source, serializer, download)
+        return Fetched(
+            path, location, model, version, record, from_cache, source, summary
+        )
+
+    def _fetch_from_hub(self, ref: ModelRef, serializer: Any) -> Fetched:
+        assert ref.owner is not None
+        owner, name = ref.owner, ref.model
+        wanted = _hub_version(ref)
+        url = hub.hub_url()
+        with hub.Hub(url, hub.find_key(url)) as api:
             try:
-                summary = _check_file(path.read_bytes(), version, source, serializer)
-            except _DamagedFile:
-                path.unlink()  # a damaged cache entry: download it again
-                from_cache = False
-        if not from_cache:
-            data = self._backend(location, record.ref).file(version["url"], size)
-            summary = _check_file(data, version, source, serializer)
-            config.write_atomic(path, data)
-        return Fetched(path, location, model, version, record, from_cache, summary)
+                found = api.version(owner, name, wanted)
+            except TransferError as e:
+                # Only a fingerprint says by itself which file it is.
+                pin = ref.selector.value if ref.selector.kind == "fingerprint" else None
+                path = config.model_cache_path(pin, "json") if pin else None
+                if pin is None or path is None or not path.exists():
+                    raise
+                self.notices.append(f"Using the file in the cache: {e}")
+                found = {"fingerprint": pin, "size": path.stat().st_size}
+            number = found.get("number")
+            if wanted not in ("latest", str(number), f"sha256:{found['fingerprint']}"):
+                raise IntegrityError(f"{ref}: {api.name} sent another version; refused")
+            version = {
+                "version": str(number or found["fingerprint"][:12]),
+                "format": "json",
+                "size": found["size"],
+                "fingerprint": {"algorithm": "sha256", "value": found["fingerprint"]},
+            }
+            source = f"{owner}/{name}@{number}" if number else str(ref)
+
+            def download() -> bytes:
+                if number is None:
+                    raise IntegrityError(f"{ref}: the file in the cache is damaged")
+                return api.download(owner, name, number, found["size"])
+
+            path, from_cache, summary = _into_cache(
+                version, source, serializer, download, "the Hub"
+            )
+            location = api.name
+        return Fetched(
+            path, location, {"name": name}, version, None, from_cache, source, summary
+        )
+
+
+def _hub_version(ref: ModelRef) -> str:
+    """The version to ask the Hub for."""
+    kind, value = ref.selector.kind, ref.selector.value
+    if kind is None or (kind == "tag" and value == "latest"):
+        return "latest"
+    if kind == "fingerprint":
+        return f"sha256:{value}"
+    if kind == "version" and re.fullmatch("[1-9][0-9]{0,8}", str(value)):
+        return str(value)
+    raise RefError(
+        f"{ref}: on the Hub, versions are numbers, such as @3, and the only tag is :latest"
+    )
+
+
+def _into_cache(
+    version: Dict[str, Any],
+    source: str,
+    serializer: Any,
+    download: Callable[[], bytes],
+    lister: str = "the catalog",
+) -> Tuple[Path, bool, Optional[Dict[str, Any]]]:
+    """Check a version's file, from the cache or else downloaded into it. Returns its path,
+    whether it was there already, and its verification summary."""
+    size, cap = version["size"], max_download_bytes()
+    if size > cap:
+        raise TransferError(
+            f"{source} is {size} bytes, over the {cap} allowed "
+            "(set OPENMODELS_HUB_MAX_BYTES to raise it)"
+        )
+    path = config.model_cache_path(version["fingerprint"]["value"], version["format"])
+    if path.exists():
+        try:
+            data = path.read_bytes()
+            return path, True, _check_file(data, version, source, serializer, lister)
+        except _DamagedFile:
+            path.unlink()  # a damaged cache entry: download it again
+    data = download()
+    summary = _check_file(data, version, source, serializer, lister)
+    config.write_atomic(path, data)
+    return path, False, summary
 
 
 def _owner_text(record: StoreRecord) -> str:
@@ -240,13 +308,17 @@ class _DamagedFile(IntegrityError):
 
 
 def _check_file(
-    data: bytes, version: Dict[str, Any], source: str, serializer: Any
+    data: bytes,
+    version: Dict[str, Any],
+    source: str,
+    serializer: Any,
+    lister: str,
 ) -> Optional[Dict[str, Any]]:
     """Steps 2 and 3 of the module docstring. Raises `IntegrityError`, `_DamagedFile` when
-    the bytes aren't the file the catalog lists."""
+    the bytes aren't the file that `lister` (the catalog or the Hub) describes."""
     if len(data) != version["size"]:
         raise _DamagedFile(
-            f"{source}: got {len(data)} bytes, the catalog says {version['size']}; "
+            f"{source}: got {len(data)} bytes, {lister} says {version['size']}; "
             "refused"
         )
     fmt = version["format"]
@@ -262,7 +334,7 @@ def _check_file(
     expected = version["fingerprint"]["value"]
     if computed != expected:
         raise _DamagedFile(
-            f"{source}: fingerprint {computed[:16]}... doesn't match the catalog's "
+            f"{source}: fingerprint {computed[:16]}... doesn't match {lister}'s "
             f"{expected[:16]}...; refused"
         )
     if not report.ok:

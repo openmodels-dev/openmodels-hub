@@ -8,21 +8,24 @@ returns an exit code.
 import argparse
 import importlib
 import json
+import os
 import shutil
 import sys
 import warnings
 from inspect import isclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .errors import HubError, RefError
+from .errors import HubError, NotFoundError, RefError
 from .refs import ModelRef, parse_model_name, parse_ref
 
 OK, FAILED, USAGE = 0, 1, 2
 
 
 def register(subparsers: Any) -> None:
-    """Add the ``store``, ``search`` and ``pull`` commands."""
+    """Add the ``login``, ``logout``, ``push``, ``store``, ``search`` and ``pull`` commands."""
+    _register_login(subparsers)
+    _register_push(subparsers)
     _register_store(subparsers)
     _register_search(subparsers)
     _register_pull(subparsers)
@@ -98,6 +101,183 @@ def _table(header: List[str], rows: List[List[str]]) -> None:
     widths = [max(len(str(c)) for c in col) for col in zip(header, *rows)]
     for row in [header, *rows]:
         print("  ".join(str(c).ljust(w) for c, w in zip(row, widths)).rstrip())
+
+
+# --- login ----------------------------------------------------------------------------------
+
+
+def _register_login(subparsers: Any) -> None:
+    p = subparsers.add_parser(
+        "login",
+        help="sign in to the openmodels Hub with a key (openmodels-hub)",
+        description=(
+            "Asks for a key created on the Hub, checks it and saves it for the next commands. "
+            "In CI, set OPENMODELS_HUB_TOKEN instead."
+        ),
+    )
+    p.set_defaults(func=_run("login", _cmd_login))
+
+    p = subparsers.add_parser(
+        "logout", help="delete the key saved by login (openmodels-hub)"
+    )
+    p.set_defaults(func=_run("logout", _cmd_logout))
+
+
+def _read_key(url: str) -> str:
+    """Ask for the key without showing it, or read it from a file or pipe."""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline()
+    from getpass import getpass
+
+    try:
+        return getpass(f"Create a key at {url}/keys and paste it here (hidden): ")
+    except (EOFError, KeyboardInterrupt):
+        raise HubError("cancelled") from None
+
+
+def _cmd_login(args: argparse.Namespace) -> int:
+    from . import hub
+
+    url = hub.hub_url()
+    key = hub.check_key(_read_key(url))
+    with hub.Hub(url, key) as api:
+        username = api.me().get("username")
+        name = api.name
+    hub.save_key(url, key)
+    if username:
+        print(f"Signed in to {name} as {username}.")
+    else:
+        print(f"Signed in to {name}. Choose a username there before you push a model.")
+    if os.environ.get(hub.KEY_VARIABLE, "").strip():
+        print(
+            f"{hub.KEY_VARIABLE} is set, and is used instead of this key.",
+            file=sys.stderr,
+        )
+    return OK
+
+
+def _cmd_logout(args: argparse.Namespace) -> int:
+    from . import hub
+
+    url = hub.hub_url()
+    if hub.forget_key(url):
+        print(
+            f"Deleted the key from this computer. To stop it working, revoke it at {url}/keys."
+        )
+    else:
+        print("You weren't signed in.")
+    if os.environ.get(hub.KEY_VARIABLE, "").strip():
+        print(f"{hub.KEY_VARIABLE} is still set, and is still used.", file=sys.stderr)
+    return OK
+
+
+# --- push -----------------------------------------------------------------------------------
+
+
+def _register_push(subparsers: Any) -> None:
+    p = subparsers.add_parser(
+        "push",
+        help="send a model file to the openmodels Hub (openmodels-hub)",
+        description=(
+            "Sends an openmodels JSON file to the Hub as the next version of OWNER/NAME: 1, 2, "
+            "3... OWNER is you or an organization you belong to. The first push creates the "
+            "model, which only you or the organization can see unless you add --public."
+        ),
+    )
+    p.add_argument("file", help="the model file, saved with openmodels as JSON")
+    p.add_argument("name", metavar="OWNER/NAME", help="the model on the Hub")
+    p.add_argument(
+        "--public",
+        action="store_true",
+        help="let anyone see and download the new model; needs --license",
+    )
+    p.add_argument(
+        "--license",
+        help="the new model's license: an SPDX id such as MIT, or proprietary",
+    )
+    p.add_argument(
+        "--yes",
+        action="store_true",
+        help="publish the rows of data stored in the file, if it has any",
+    )
+    p.set_defaults(func=_run("push", _cmd_push))
+
+
+def _hub_name(text: str) -> Tuple[str, str]:
+    """The owner and name of the Hub model to push to."""
+    github_forms = ("gh:", "github.com/", "https://github.com/")
+    ref = None if text.startswith(github_forms) else parse_ref(text)
+    if ref is None or ref.owner is None:
+        raise RefError(
+            "push sends models to the Hub, as OWNER/NAME. To publish in a GitHub store, copy "
+            "the file to models/<name>/<version>/ in its repository, run `openmodels store "
+            "index`, then commit and push with git"
+        )
+    if ref.selector.kind is not None:
+        raise RefError(f"{text!r}: give only OWNER/NAME; the Hub numbers the versions")
+    return ref.owner, ref.model
+
+
+def _read_for_push(path: Path) -> Tuple[bytes, int]:
+    """The file and how many rows of data it stores. Reads it without loading the model."""
+    import openmodels
+
+    from .hub import MAX_FILE_BYTES
+
+    try:
+        with path.open("rb") as f:
+            data = f.read(MAX_FILE_BYTES + 1)
+    except OSError as e:
+        raise HubError(f"{path}: {e.strerror or e}") from e
+    if len(data) > MAX_FILE_BYTES:
+        raise HubError(f"{path}: the Hub takes files of up to 10MB")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            report = openmodels.inspect(data, format_name="json").to_dict()
+    except Exception as e:
+        raise HubError(f"{path}: not an openmodels JSON file ({e})") from e
+    if report["tree"] is None:  # some other JSON, which could be private
+        raise HubError(f"{path}: not an openmodels JSON file (it holds no model)")
+    # The Hub decides about the rest: it knows classes that may not be registered here.
+    return data, (report["verification"] or {}).get("rows", 0)
+
+
+def _cmd_push(args: argparse.Namespace) -> int:
+    from . import hub
+
+    owner, name = _hub_name(args.name)
+    if args.public and args.license is None:
+        raise RefError("--public needs --license, such as --license MIT")
+    data, rows = _read_for_push(Path(args.file))
+    url = hub.hub_url()
+    key = hub.find_key(url)
+    if key is None:
+        raise HubError("sign in first with `openmodels login`")
+    with hub.Hub(url, key) as api:
+        if rows and not args.yes and (args.public or _is_public(api, owner, name)):
+            raise HubError(
+                f"{args.file} stores {rows} rows of data, to check its predictions, and anyone "
+                f"could download them with {owner}/{name}. Nothing was sent. Add --yes to "
+                "publish them, or save the file without verify="
+            )
+        created, pushed = api.push(owner, name, data, args.public, args.license)
+    for warning in pushed.get("warnings", []):
+        print(f"warning: {warning}", file=sys.stderr)
+    reference = f"{owner}/{name}@{pushed['version']}"
+    visibility = "public" if pushed["public"] else "private"
+    if created:
+        print(f"Pushed {reference} ({visibility}).")
+    else:
+        print(f"The Hub already has this model, as {reference} ({visibility}).")
+    return OK
+
+
+def _is_public(api: Any, owner: str, name: str) -> bool:
+    try:
+        return bool(api.model(owner, name)["public"])
+    except NotFoundError:
+        return False  # new, so private
 
 
 # --- store ----------------------------------------------------------------------------------
@@ -416,11 +596,12 @@ def _cmd_search(args: argparse.Namespace) -> int:
 def _register_pull(subparsers: Any) -> None:
     p = subparsers.add_parser(
         "pull",
-        help="download a model from a store, checked before use (openmodels-hub)",
+        help="download a model from the Hub or a store, checked before use (openmodels-hub)",
         description=(
-            "REF is gh:owner/repo/model or github.com/owner/repo/model, with :tag, @version "
+            "REF is owner/name for a Hub model, with @3 for its version 3. For a store, it's "
+            "gh:owner/repo/model or github.com/owner/repo/model, with :tag, @version "
             "or @sha256:<fingerprint>; or a model name with --store ALIAS. Without a "
-            "selector, the latest tag. The file is checked (size, fingerprint, inspect) "
+            "selector, the latest version. The file is checked (size, fingerprint, inspect) "
             "before anything is built, then loaded to rerun its verification rows."
         ),
     )
@@ -469,7 +650,8 @@ def _cmd_pull(args: argparse.Namespace) -> int:
         fetched = stores.fetch(ref, serializer=serializer)
         _print_notices(stores)
     version = fetched.version
-    print(f"From {fetched.location}, published by {_owner(fetched.record)}")
+    publisher = f", published by {_owner(fetched.record)}" if fetched.record else ""
+    print(f"From {fetched.location}{publisher}")
     if not args.no_verify:
         load_model(fetched, serializer=serializer)
     output = Path(

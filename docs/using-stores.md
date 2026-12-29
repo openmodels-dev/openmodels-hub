@@ -120,6 +120,7 @@ private store, use a fine-grained token stored as a secret, or a GitHub App toke
 | What | Where |
 |---|---|
 | The stores you added (`stores.json`) | the user config folder, e.g. `~/.config/openmodels-hub` |
+| The key saved by `openmodels login` (`credentials.json`) | the same folder |
 | Catalogs and model files | the user cache folder, e.g. `~/.cache/openmodels-hub` |
 
 `OPENMODELS_HUB_HOME` puts both under one folder.

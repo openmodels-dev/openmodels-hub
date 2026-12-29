@@ -219,15 +219,6 @@ def test_invalid_catalog_is_refused(
     assert "model 'clf' is listed more than once" in err
 
 
-def test_hub_references_are_not_supported_yet(
-    fake_github: FakeGitHub, capsys: pytest.CaptureFixture[str]
-) -> None:
-    code, _, err = run(["pull", "acme/soil-oc:prod"], capsys)
-    assert code == 1
-    assert "Hub references aren't supported yet" in err
-    assert fake_github.requests == []
-
-
 def test_bad_reference_is_a_usage_error(
     fake_github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
