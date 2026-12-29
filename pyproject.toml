@@ -1,7 +1,7 @@
 [project]
 name = "openmodels-hub"
-version = "0.1.0"
-description = "Share openmodels files: pull from model stores on GitHub."
+version = "0.2.0"
+description = "Share openmodels files: model stores on GitHub and the openmodels Hub."
 authors = [
     { name = "Alejandro Gutierrez", email = "a.gutierrez@g-npd.com" },
 ]
@@ -33,7 +33,7 @@ dependencies = [
     "packaging (>=23,<27)",
 ]
 
-# Adds `openmodels store ...` to the `openmodels` command.
+# Adds `login`, `push`, `pull`, `store`... to the `openmodels` command.
 [project.entry-points."openmodels.cli"]
 hub = "openmodels_hub.cli:register"
 

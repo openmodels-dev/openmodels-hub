@@ -1,7 +1,7 @@
 # openmodels-hub
 
-Share [openmodels](https://openmodels-dev.github.io/openmodels/) files: pull models from model stores on
-GitHub, checked by fingerprint before anything is loaded.
+Share [openmodels](https://openmodels-dev.github.io/openmodels/) files, in model stores on GitHub or on the
+[openmodels Hub](https://openmodelshub.com). Models are checked by fingerprint before anything is loaded.
 
 ```{note}
 Alpha: expect changes before 1.0.
@@ -9,8 +9,11 @@ Alpha: expect changes before 1.0.
 
 ```bash
 pip install openmodels-hub
-openmodels pull gh:acme/spectra-models/soil-oc
+openmodels pull gh:acme/spectra-models/soil-oc     # from a GitHub store
+openmodels pull alice/soil-oc                      # from the Hub
 ```
+
+The Hub is still under development, and new accounts are by invitation. See [Using the openmodels Hub](hub.md).
 
 ```{toctree}
 :maxdepth: 2
@@ -18,4 +21,5 @@ openmodels pull gh:acme/spectra-models/soil-oc
 using-stores
 publishing
 stores
+hub
 ```

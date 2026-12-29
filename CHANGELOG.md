@@ -5,6 +5,19 @@ All notable changes to openmodels-hub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-30
+
+### Added
+
+- `openmodels login` and `logout`: sign in to the [openmodels Hub](https://openmodelshub.com) with a key created on
+  the website. In CI, `OPENMODELS_HUB_TOKEN` holds the key. `OPENMODELS_HUB_URL` sets the address of another Hub.
+- `openmodels push FILE OWNER/NAME` sends a model file to the Hub as its next version. New models are private
+  unless `--public --license ID` is given. Rows of data stored in the file are never sent to a public model without
+  `--yes`.
+- `openmodels pull` and `openmodels_hub.load()` take Hub models: `owner/name`, `owner/name@3` or
+  `owner/name@sha256:<fingerprint>`. They go through the same checks and cache as models from a store.
+- "Using the openmodels Hub" docs page.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added
